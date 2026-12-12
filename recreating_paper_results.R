@@ -17,8 +17,9 @@ count[1:5, 1:3]
 cnts <- log10(colSums(count))
 densityplot(
   cnts, xlim=range(cnts),
-  xlab="Taxon representation (log 10 count)"
+  xlab="Abondance des taxons (log 10 count)"
 )
+
 # most of the present taxons are not frequent (higher density for lower log10(count))
 
 if (full) {
