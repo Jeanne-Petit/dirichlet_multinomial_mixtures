@@ -1,11 +1,4 @@
-# =====================================================================
-#  05 - Pour aller plus loin : changer l'optimiseur de l'etape M
-#  L'article utilise BFGS pour trouver alpha_k. On compare avec :
-#    - L-BFGS : BFGS a memoire limitee (ne stocke pas la carte S x S) ;
-#    - Newton : utilise la hessienne exacte (celle du score de Laplace).
-#  Utilise l'EM ecrit a la main (dmm_fonctions.R), pas le package.
-#  Duree : environ 1 min 15 en tout (partie 1 : 45 s, partie 2 : 30 s).
-# =====================================================================
+# 05 - Optimiseurs de l'etape M (BFGS, L-BFGS, Newton) avec l'EM ecrit a la main (dmm_fonctions.R), environ 1 min 15
 
 # setwd("/Users/felixollivier/ups-mia/nsa/projet")   # a adapter si besoin
 source("dmm_fonctions.R")
@@ -14,7 +7,7 @@ dir.create("resultats", showWarnings = FALSE)
 donnees <- read.csv("donnees/Twins.csv", row.names = 1)
 X <- t(as.matrix(donnees))                       # N x S
 
-# ---------------- Comparaison pour K = 1 a 4 ----------------
+# Comparaison pour K = 1 a 4
 optimiseurs <- c("BFGS", "L-BFGS", "Newton")
 tableau <- data.frame()
 modeles <- list()
@@ -40,7 +33,7 @@ cat("\n")
 print(tableau)
 write.csv(tableau, "resultats/comparaison_optimiseurs.csv", row.names = FALSE)
 
-# ---------------- Arrivent-ils tous au meme endroit ? ----------------
+# Arrivent-ils tous au meme endroit ?
 cat("\nComparaison avec la solution de BFGS :\n")
 for (K in 1:4) {
   b <- modeles[[paste("BFGS", K)]]
@@ -52,7 +45,7 @@ for (K in 1:4) {
   }
 }
 
-# ---------------- Figure : cout de l'etape M (K = 4) ----------------
+# Figure : cout de l'etape M (K = 4)
 t4 <- tableau[tableau$K == 4, ]
 png("resultats/comparaison_optimiseurs.png", width = 700, height = 420)
 par(mfrow = c(1, 2))
@@ -64,15 +57,8 @@ barplot(t4$temps_s, names.arg = t4$optimiseur, col = couleurs,
 invisible(dev.off())
 
 
-# =====================================================================
-#  Partie 2 : et si on avait beaucoup plus de genres ?
-#  Twins a S = 130 genres, c'est fixe. Pour faire grandir S on simule des
-#  donnees selon le modele (une seule usine) : alpha -> bocaux (Dirichlet)
-#  -> poignees (multinomiale). On chronometre UNE etape M par optimiseur.
-#  "Newton astucieux" = Newton qui exploite la forme diagonale + rang 1
-#  de la hessienne (Sherman-Morrison), sans construire la matrice S x S.
-#  Duree : environ 30 secondes.
-# =====================================================================
+# Partie 2 : passage a l'echelle en S sur donnees simulees (une seule composante).
+# "Newton astucieux" = Newton avec Sherman-Morrison, sans matrice S x S (environ 30 s)
 simuler_une_usine <- function(N, S, graine = 1) {
   set.seed(graine)
   alpha <- rgamma(S, shape = 0.5, rate = 2.5)        # alpha_j vaut 0.2 en moyenne
@@ -109,7 +95,7 @@ for (S in tailles) {
       S = S, optimiseur = optimiseur, temps_s = round(temps, 3),
       eval_objectif = opt$counts[[1]],
       objectif_final = opt$value,
-      pente_restante = signif(pente, 2)))            # 0 = vraiment au fond
+      pente_restante = signif(pente, 2)))
     cat("S =", S, "|", optimiseur, ":", round(temps, 2), "s\n")
   }
 }

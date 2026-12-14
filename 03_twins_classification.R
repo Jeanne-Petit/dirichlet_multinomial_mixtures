@@ -1,40 +1,28 @@
-# =====================================================================
-#  03 - Classifieur generatif DMM : Lean vs Obese (donnees Twins)
-#  Reproduit : choix de K par classe, test "classes vs pas de classes",
-#              Table 2 (matrices de confusion), Figure 5 (courbes ROC)
-#  Duree : quelques minutes (validation leave-one-out, calculee en parallele).
-#  A lancer APRES 02_twins_clustering.R
-#
-#  L'ajustement est fait par le package Bioconductor DirichletMultinomial
-#  (code des auteurs de l'article) :
-#    dmn(X, K), laplace(fit), mixturewt(fit), fitted(fit)   comme dans le script 02
-#    cvdmngroup(...)    validation croisee du classifieur :
-#                       un melange par classe, puis P(classe | echantillon) (Eq. 16)
-#    roc(vrai, proba)   points de la courbe ROC
-# =====================================================================
+# 03 - Classifieur DMM Lean vs Obese (Twins) : choix de K par classe, Table 2, Figure 5
+# A lancer apres 02_twins_clustering.R (quelques minutes, leave-one-out en parallele)
 
 # setwd("/Users/felixollivier/ups-mia/nsa/projet")   # a adapter si besoin
-suppressPackageStartupMessages(library(DirichletMultinomial))   # (sans les messages de chargement)
+suppressPackageStartupMessages(library(DirichletMultinomial))
 dir.create("resultats", showWarnings = FALSE)
 
-# ---------------- Donnees : on garde seulement Lean (0) et Obese (1) ----------------
+# Donnees : on garde seulement Lean (0) et Obese (1)
 X_tout <- t(as.matrix(read.csv("donnees/Twins.csv", row.names = 1)))
 imc <- scan("donnees/TwinStudy.t", quiet = TRUE)
 garder <- imc %in% c(0, 1)
 X <- X_tout[garder, ]
 t_classe <- imc[garder]         # 0 = Lean, 1 = Obese
-classe <- factor(c("Lean", "Obese")[t_classe + 1], levels = c("Lean", "Obese"))  # la meme chose en toutes lettres
+classe <- factor(c("Lean", "Obese")[t_classe + 1], levels = c("Lean", "Obese"))
 cat("Lean :", sum(t_classe == 0), " Obese :", sum(t_classe == 1), "\n")
 
 X0 <- X[t_classe == 0, ]
 X1 <- X[t_classe == 1, ]
 
-# ---------------- Choix de K pour chaque classe ----------------
+# Choix de K pour chaque classe
 choisir_K <- function(X, K_max) {
   modeles <- list()
   score_laplace <- c()
   for (K in 1:K_max) {
-    modeles[[K]] <- dmn(X, K, seed = 1)          # seed fixe : resultat reproductible
+    modeles[[K]] <- dmn(X, K, seed = 1)
     score_laplace[K] <- laplace(modeles[[K]])
   }
   print(round(score_laplace, 1))
@@ -79,12 +67,8 @@ if (file.exists("resultats/modeles_twins.rds")) {
   print(round(bc, 2))
 }
 
-# ---------------- Validation croisee leave-one-out ----------------
-# cvdmngroup() fait tout : pour chaque echantillon, il l'enleve, re-ajuste un
-# melange sur les Lean et un sur les Obese restants, puis calcule
-# P(Obese | echantillon) avec l'Equation 16.
-#   1er argument = nombre de groupes de validation ; N groupes = leave-one-out
-#   k            = nombre de composantes de chaque classe
+# Validation croisee leave-one-out
+# cvdmngroup : leave-one-out, un melange par classe, puis P(Obese | echantillon) (Eq. 16)
 N <- nrow(X)
 coeurs <- max(1, parallel::detectCores() - 1)     # calcul reparti sur plusieurs coeurs
 cat("\nValidation leave-one-out (", N, "echantillons,", coeurs, "coeurs ) ...\n")
@@ -100,8 +84,7 @@ conf_dmm <- table(Vrai = factor(t_classe, 0:1, c("Lean", "Obese")),
 print(conf_dmm)
 cat("Taux d'erreur DMM :", round(100 * mean(pred_dmm != t_classe), 1), "%\n")
 
-# Aire sous la courbe ROC = probabilite qu'un Obese pris au hasard ait un score
-# plus eleve qu'un Lean pris au hasard (formule des rangs, gere les ex aequo).
+# AUC par la formule des rangs (gere les ex aequo)
 calcul_auc <- function(proba, vrai) {
   n1 <- sum(vrai == 1)
   n0 <- sum(vrai == 0)
@@ -110,7 +93,7 @@ calcul_auc <- function(proba, vrai) {
 auc_dmm <- calcul_auc(proba_dmm, t_classe)
 cat("AUC DMM :", round(auc_dmm, 3), "\n")
 
-# ---------------- Comparaison avec les forets aleatoires (optionnel) ----------------
+# Comparaison avec les forets aleatoires (optionnel)
 # Necessite le package randomForest : install.packages("randomForest")
 avec_rf <- requireNamespace("randomForest", quietly = TRUE)
 if (avec_rf) {
@@ -133,9 +116,8 @@ if (avec_rf) {
   cat("\n(package randomForest absent : comparaison ignoree)\n")
 }
 
-# ---------------- Figure 5 : courbes ROC ----------------
-# roc() du package renvoie un tableau avec les colonnes TruePostive (sic, faute
-# de frappe dans le package) et FalsePositive ; on ajoute le point de depart (0, 0).
+# Figure 5 : courbes ROC
+# roc() renvoie les colonnes TruePostive (sic) et FalsePositive ; on ajoute (0, 0)
 roc_dmm <- roc(t_classe == 1, proba_dmm)
 png("resultats/fig5_roc.png", width = 600, height = 600)
 plot(100 * c(0, roc_dmm$FalsePositive), 100 * c(0, roc_dmm$TruePostive),

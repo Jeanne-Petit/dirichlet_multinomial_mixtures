@@ -1,24 +1,11 @@
-# =====================================================================
-#  02 - Clustering des donnees "Twins" (Turnbaugh et al. 2009)
-#  Reproduit : Figure 1 (choix de K), Figure 2 (NMDS), Figure 3 (heat map),
-#              Table 1 (genres les plus discriminants), Table 4 (IMC x cluster)
-#  Duree : environ 1 minute.
-#
-#  L'ajustement est fait par le package Bioconductor DirichletMultinomial
-#  (code des auteurs de l'article) :
-#    dmn(X, K)                  ajuste un melange a K composantes (EM)
-#    laplace(fit)               - log evidence, approximation de Laplace (Eq. 14)
-#    mixturewt(fit)             poids pi_k et precisions theta_k
-#    mixture(fit, assign=TRUE)  cluster le plus probable de chaque echantillon
-#    fitted(fit)                parametres alpha (S x K) ; scale=TRUE -> moyennes m_k
-# =====================================================================
+# 02 - Clustering des donnees Twins (Turnbaugh et al. 2009) : Figures 1 a 4, Tables 1 et 4 de l'article (environ 1 min)
 
 # setwd("/Users/felixollivier/ups-mia/nsa/projet")   # a adapter si besoin
-suppressPackageStartupMessages(library(DirichletMultinomial))   # (sans les messages de chargement)
+suppressPackageStartupMessages(library(DirichletMultinomial))
 library(MASS)   # pour isoMDS (NMDS), installe par defaut avec R
 dir.create("resultats", showWarnings = FALSE)
 
-# ---------------- Chargement des donnees ----------------
+# Chargement des donnees
 # Twins.csv : une ligne par genre, une colonne par echantillon -> on transpose
 donnees <- read.csv("donnees/Twins.csv", row.names = 1)
 X <- t(as.matrix(donnees))                       # N x S
@@ -32,13 +19,13 @@ cat("Taille des echantillons : min", min(rowSums(X)), "- mediane", median(rowSum
     "- max", max(rowSums(X)), "\n")
 print(table(imc))
 
-# ---------------- Figure 1 : choix du nombre de composantes ----------------
+# Figure 1 : choix du nombre de composantes
 K_max <- 6
 modeles <- list()
 score_laplace <- c()
 for (K in 1:K_max) {
   cat("\nAjustement avec K =", K, "...\n")
-  modeles[[K]] <- dmn(X, K, seed = 1)          # seed fixe : resultat reproductible
+  modeles[[K]] <- dmn(X, K, seed = 1)
   score_laplace[K] <- laplace(modeles[[K]])
   cat("  -> Laplace =", round(score_laplace[K], 1), "\n")
 }
@@ -53,10 +40,9 @@ K_opt <- which.min(score_laplace)
 fit <- modeles[[K_opt]]
 fit0 <- modeles[[1]]          # modele a une seule composante = reference
 
-# On sort du package les quantites dont on a besoin pour la suite
-poids   <- mixturewt(fit)$pi                 # pi_k   (le package trie par poids decroissant)
-theta   <- mixturewt(fit)$theta              # theta_k
-cluster <- mixture(fit, assign = TRUE)       # cluster le plus probable de chaque echantillon
+poids   <- mixturewt(fit)$pi                 # le package trie par poids decroissant
+theta   <- mixturewt(fit)$theta
+cluster <- mixture(fit, assign = TRUE)
 m       <- t(fitted(fit, scale = TRUE))      # moyennes m_k : K x S (une ligne par cluster)
 m0      <- fitted(fit0, scale = TRUE)[, 1]   # moyenne de reference (modele a 1 composante)
 
@@ -66,7 +52,7 @@ cat("Precisions theta :", round(theta, 1), "\n")
 cat("Theta du modele a 1 composante (theta_0) :", round(mixturewt(fit0)$theta, 1), "\n")
 cat("Taille des clusters :", table(cluster), "\n")
 
-# ---------------- Table 1 : genres qui differencient les composantes ----------------
+# Table 1 : genres qui differencient les composantes
 diff_abs <- abs(t(m) - m0)                # S x K : |m_kj - m_0j|
 cat("\nDifference totale a la reference par composante (%) :",
     round(100 * colSums(diff_abs)), " total :", round(100 * sum(diff_abs)), "\n")
@@ -78,10 +64,7 @@ n_aff <- 30
 table1 <- data.frame(Genre = colnames(X)[ordre[1:n_aff]],
                      m0 = round(100 * m0[ordre[1:n_aff]], 2))
 for (k in 1:K_opt) {
-  # Abondance moyenne (%) du genre dans le cluster k.
-  # NB : l'article donne aussi un intervalle (estimation -/+ 2 ecarts-types). Le package
-  # stocke ces bornes dans fit@fit$Lower et fit@fit$Upper, mais dans la version installee
-  # (1.56.0) elles valent NaN pour les genres abondants : on ne les affiche donc pas.
+  # Abondance moyenne (%) dans le cluster k ; les bornes du package (Lower/Upper) valent NaN en v1.56.0, non affichees
   table1[[paste0("m", k)]] <- round(100 * m[k, ordre[1:n_aff]], 2)
 }
 table1$Diff <- round(100 * contribution[ordre[1:n_aff]], 1)
@@ -90,12 +73,11 @@ cat("\nTable 1 : 30 genres les plus discriminants (en %)\n")
 print(table1, row.names = FALSE)
 write.csv(table1, "resultats/table1_genres.csv", row.names = FALSE)
 
-# ---------------- Figure 2 : NMDS (distance de Bray-Curtis) ----------------
+# Figure 2 : NMDS (distance de Bray-Curtis)
 P <- X / rowSums(X)                       # proportions
 P_tout <- rbind(P, m)                     # on ajoute les moyennes des composantes
 rownames(P_tout) <- c(rownames(P), paste0("moyenne", 1:K_opt))
-# Distance de Bray-Curtis : sum|p - q| / sum(p + q). Ici chaque ligne somme a 1,
-# donc c'est la moitie de la distance de Manhattan.
+# Bray-Curtis sur des proportions = moitie de la distance de Manhattan
 D <- dist(P_tout, method = "manhattan") / 2
 nmds <- isoMDS(D, k = 2, trace = FALSE)
 coord <- nmds$points
@@ -120,7 +102,7 @@ points(coord[n + 1:K_opt, ], pch = 4, cex = 2.5, lwd = 3)
 legend("topright", legend = levels(imc), col = c("magenta", "cyan3", "grey"), pch = 19)
 invisible(dev.off())
 
-# ---------------- Figure 3 : heat map ----------------
+# Figure 3 : heat map
 genres <- ordre[1:n_aff]
 mat <- NULL
 sep <- c()          # fins de bloc (traits pleins)
@@ -145,12 +127,12 @@ mtext(paste("Cluster", 1:K_opt), side = 1, line = 1,
       at = (c(0, sep[-K_opt]) + sep) / 2)
 invisible(dev.off())
 
-# ---------------- Table 4 : IMC x cluster ----------------
+# Table 4 : IMC x cluster
 cat("\nTable 4 : proportion des echantillons de chaque IMC dans chaque cluster (%)\n")
 table4 <- round(100 * prop.table(table(imc, cluster = cluster), margin = 1), 1)
 print(table4)
 
-# ---------------- Comparaison avec un k-means ----------------
+# Comparaison avec un k-means
 km <- kmeans(P, centers = K_opt, nstart = 20)
 cat("\nComparaison DMM / k-means sur les proportions :\n")
 print(table(DMM = cluster, kmeans = km$cluster))
